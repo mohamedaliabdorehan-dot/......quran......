@@ -921,7 +921,7 @@
           <div class="stat"><strong id="statsTasbeeh">0</strong><span>تسبيحات السبحة</span></div>
         </div>
         <div class="grid-two" style="margin-top:16px">
-          <div class="card"><h3>هدف القراءة اليومي</h3><div class="field"><label for="dailyGoalInput">اكتب عدد الصفحات التي تريد قراءتها النهارده</label><input id="dailyGoalInput" type="number" min="1" max="100" value="5" placeholder="مثال: 10 صفحات" inputmode="numeric"/></div><div class="progress-meta"><span>تقدم اليوم</span><span id="dailyGoalProgressLabel">0 / 5</span></div><div class="progress-track"><div class="progress-fill" id="dailyGoalProgressFill"></div></div><p class="small-note">يُحتسب عدد الصفحات المختلفة التي فتحتها اليوم، ولا تُحتسب الصفحة نفسها أكثر من مرة.</p><button class="btn btn-primary" id="saveDailyGoalBtn" type="button">حفظ الهدف</button></div>
+          <div class="card"><h3>هدف القراءة اليومي</h3><div class="field"><label for="dailyGoalInput">اكتب عدد الصفحات التي تريد قراءتها النهارده</label><input id="dailyGoalInput" type="number" min="1" max="100" value="" placeholder="اكتب عدد الصفحات" inputmode="numeric"/></div><div class="progress-meta"><span>تقدم اليوم</span><span id="dailyGoalProgressLabel">0 / —</span></div><div class="progress-track"><div class="progress-fill" id="dailyGoalProgressFill"></div></div><p class="small-note">يُحتسب عدد الصفحات المختلفة التي فتحتها اليوم، ولا تُحتسب الصفحة نفسها أكثر من مرة.</p><button class="btn btn-primary" id="saveDailyGoalBtn" type="button">حفظ الهدف</button></div>
           <div class="card"><h3>سجل الختمات</h3><div id="khatmaHistoryList" class="history-list"><span class="muted">لا توجد ختمات مسجلة بعد.</span></div></div>
         </div>
         <div class="card" style="margin-top:16px"><h3>معلومة عن الحفظ</h3><p class="muted">يتم حفظ تقدمك محليًا على هذا المتصفح والجهاز. لا يوجد تسجيل دخول أو مزامنة تلقائية بين الأجهزة.</p></div>
@@ -1007,7 +1007,7 @@
       theme: "dark", currentPage: 1, savedPage: 1, currentJuz: 1,
       khatmas: 0, autoCompleted: false, fontSize: 36, prayerCity: "Kafr El Sheikh", reciter: "afasy", autoNext: true,
       progressDate: cairoDateISO(), dailyProgress: {}, favoriteItems: [], favoritePages: [], khatmaHistory: [],
-      dailyGoalPages: 5, readPagesToday: [], completedJuz: [], favoriteAyahs: [], lastRead: null, tasbeeh: { count: 0, target: 33, color: "#78366f", zikr: "سُبْحَانَ اللَّهِ", customZikr: "", touchedAt: null }
+      dailyGoalPages: null, readPagesToday: [], completedJuz: [], favoriteAyahs: [], lastRead: null, tasbeeh: { count: 0, target: 33, color: "#78366f", zikr: "سُبْحَانَ اللَّهِ", customZikr: "", touchedAt: null }
     };
 
     function loadState() {
@@ -1023,7 +1023,8 @@
         state.khatmaHistory = Array.isArray(state.khatmaHistory) ? state.khatmaHistory : [];
         state.readPagesToday = Array.isArray(state.readPagesToday) ? state.readPagesToday : [];
         state.completedJuz = Array.isArray(state.completedJuz) ? [...new Set(state.completedJuz.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 30))] : [];
-        state.dailyGoalPages = clamp(Number(state.dailyGoalPages) || 5, 1, 100);
+        // اترك هدف الصفحات فارغًا عند فتح الموقع؛ يكتبه الزائر بنفسه كلما أراد تحديد هدف جديد.
+        state.dailyGoalPages = null;
         state.tasbeeh = { ...DEFAULT_STATE.tasbeeh, ...(stored.tasbeeh || {}) };
         state.tasbeeh.count = Math.max(0, Number(state.tasbeeh.count) || 0);
         state.tasbeeh.target = [0, 33, 99, 100, 1000].includes(Number(state.tasbeeh.target)) ? Number(state.tasbeeh.target) : 33;
@@ -1382,14 +1383,14 @@
 
     function refreshStatsDashboard() {
       const pages = (state.readPagesToday || []).length;
-      const goal = clamp(Number(state.dailyGoalPages) || 5, 1, 100);
-      const fill = Math.min(100, Math.round(pages / goal * 100));
+      const goal = Number.isInteger(Number(state.dailyGoalPages)) && Number(state.dailyGoalPages) > 0 ? clamp(Number(state.dailyGoalPages), 1, 100) : null;
+      const fill = goal ? Math.min(100, Math.round(pages / goal * 100)) : 0;
       const set = (id, value) => { const node = document.getElementById(id); if (node) node.textContent = value; };
       set("statsPagesToday", pages); set("statsKhatmas", state.khatmas || 0); set("statsTasbeeh", state.tasbeeh?.count || 0);
       renderCompletedJuz();
-      set("dailyGoalProgressLabel", `${pages} / ${goal}`);
+      set("dailyGoalProgressLabel", goal ? `${pages} / ${goal}` : `${pages} / —`);
       const bar = document.getElementById("dailyGoalProgressFill"); if (bar) bar.style.width = `${fill}%`;
-      const goalInput = document.getElementById("dailyGoalInput"); if (goalInput && document.activeElement !== goalInput) goalInput.value = goal;
+      const goalInput = document.getElementById("dailyGoalInput"); if (goalInput && document.activeElement !== goalInput) goalInput.value = goal || "";
     }
     function updateReaderStats(data) {
       const ayahs = data?.ayahs || [];
@@ -1876,8 +1877,9 @@
     });
 
     document.getElementById("saveDailyGoalBtn").addEventListener("click", () => {
-      const value = Number(document.getElementById("dailyGoalInput").value);
-      if (!Number.isInteger(value) || value < 1 || value > 100) { showToast("اختر هدفًا من صفحة إلى 100 صفحة يوميًا."); return; }
+      const rawGoal = document.getElementById("dailyGoalInput").value.trim();
+      const value = Number(rawGoal);
+      if (!rawGoal || !Number.isInteger(value) || value < 1 || value > 100) { showToast("اكتب عدد الصفحات التي تريد قراءتها من 1 إلى 100."); return; }
       state.dailyGoalPages = value; saveState(); refreshStatsDashboard(); showToast("تم حفظ هدف القراءة اليومي.");
     });
     document.getElementById("newKhatmaBtn").addEventListener("click", () => {
@@ -2085,7 +2087,7 @@
     };
     const audio = new Audio();
     const player = { playing: false, i: 0, steps: [], k: 0, t: 0, chain: false, page: 0 };
-    let pageAyahs = [], shownReciter = "";
+    let pageAyahs = [], shownReciter = "", preloadedAyahAudio = null, preloadedAyahKey = "";
     const el = id => document.getElementById(id);
     const pad3 = n => String(n).padStart(3, "0");
     const normAr = t => t.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "").replace(/ٱ/g, "ا");
@@ -2094,10 +2096,9 @@
       return w.length > 4 && normAr(w.slice(0, 4).join(" ")) === "بسم الله الرحمن الرحيم" ? w.slice(4).join(" ") : null;
     }
     function stepsFor(i) {
-      const a = pageAyahs[i], steps = [];
-      if (a.numberInSurah === 1 && a.surah.number !== 1 && a.surah.number !== 9) steps.push({ s: 1, a: 1, n: 1 });
-      steps.push({ s: a.surah.number, a: a.numberInSurah, n: a.number });
-      return steps;
+      const a = pageAyahs[i];
+      // استخدم ملف الآية نفسها فقط؛ إضافة البسملة كملف مستقل كانت تُحدث قطعًا مسموعًا قبل الآية الأولى.
+      return [{ s: a.surah.number, a: a.numberInSurah, n: a.number }];
     }
     function urlsFor(st) {
       const r = RECITERS[state.reciter] || RECITERS.afasy;
@@ -2121,15 +2122,30 @@
       el("plAuto").checked = !!state.autoNext;
       el("plPrev").disabled = el("plNext").disabled = !pageAyahs.length;
     }
+    function preloadFollowingAyah() {
+      const nextIndex = player.i + 1;
+      if (nextIndex >= pageAyahs.length) { preloadedAyahAudio = null; preloadedAyahKey = ""; return; }
+      const next = pageAyahs[nextIndex];
+      const key = `${state.reciter}:${next.surah.number}:${next.numberInSurah}`;
+      if (key === preloadedAyahKey) return;
+      const probe = new Audio(); probe.preload = "auto";
+      probe.src = urlsFor({ s: next.surah.number, a: next.numberInSurah, n: next.number })[0];
+      preloadedAyahAudio = probe; preloadedAyahKey = key;
+    }
     function playStep() {
-      audio.src = urlsFor(player.steps[player.k])[player.t];
-      audio.play().catch(err => { if (err && err.name === "NotAllowedError") { stopPlayer("اضغط «استمع للصفحة» للمتابعة."); } });
+      const step = player.steps[player.k];
+      const key = `${state.reciter}:${step.s}:${step.a}`;
+      if (preloadedAyahAudio && key === preloadedAyahKey && player.k === 0) {
+        audio.src = preloadedAyahAudio.src;
+        preloadedAyahAudio = null; preloadedAyahKey = "";
+      } else audio.src = urlsFor(step)[player.t];
+      audio.play().then(() => preloadFollowingAyah()).catch(err => { if (err && err.name === "NotAllowedError") { stopPlayer("اضغط «استمع للصفحة» للمتابعة."); } });
     }
     function playAt(i) {
       if (!pageAyahs[i]) return;
       const a = pageAyahs[i];
       Object.assign(player, { i, steps: stepsFor(i), k: 0, t: 0, playing: true, page: state.currentPage });
-      markAyah(i); playStep(); renderPlayerUI();
+      markAyah(i); playStep(); preloadFollowingAyah(); renderPlayerUI();
       setPlStatus(`${RECITERS[state.reciter].name} — ${a.surah.name} · الآية ${a.numberInSurah}`);
       if ("mediaSession" in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: `${a.surah.name} — الآية ${a.numberInSurah}`, artist: RECITERS[state.reciter].name, album: "القرآن الكريم" });
     }
