@@ -455,6 +455,16 @@
     @media(max-width:620px){.quran-jump-tools{grid-template-columns:1fr 1fr}.quran-jump-tools button{width:100%}.digital-counter-stage{height:360px}.digital-counter{min-height:265px;width:min(90%,300px)}.counter-count-button{width:82px;height:82px}}
     @media(max-width:380px){.counter-brand{font-size:14px}.counter-lcd{font-size:2.6rem}.digital-counter{width:92%;padding:14px}.digital-counter-stage{height:335px}}
 
+    /* قائمة خيارات الآية: تظهر عند الضغط على نص الآية ولا تضيف أي رمز بجوار رقمها */
+    .ayah-action-menu{position:fixed;z-index:120;display:grid;gap:5px;width:min(265px,calc(100vw - 24px));padding:8px;border:1px solid var(--gold);border-radius:14px;background:var(--surface);box-shadow:0 16px 38px rgba(0,0,0,.28);direction:rtl}
+    .ayah-action-menu.hidden{display:none!important}
+    .ayah-action-menu button{width:100%;padding:10px 12px;text-align:right;border:0;border-radius:9px;background:var(--surface-2);color:var(--ink);font-weight:700;box-shadow:none}
+    .ayah-action-menu button:first-child{background:var(--green);color:#fff}
+    [data-theme="dark"] .ayah-action-menu button:first-child{color:#102018}
+    .ayah-action-menu button:hover{filter:brightness(1.06)}
+    .mushaf-page .ayah{cursor:pointer;border-radius:5px}
+    .mushaf-page .ayah:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
 
   
     /* صفحة مصحف بطابع قريب من المصحف المطبوع في الصورة المرجعية */
@@ -1454,10 +1464,10 @@
             const rest = stripBasmala(ayahText);
             if (rest !== null) { ayahText = rest; heading += `<div class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ</div>`; }
           }
-          const savedAyah = (state.favoriteAyahs || []).some(item => item.surahNumber === ayah.surah?.number && item.ayahNumber === ayah.numberInSurah);
-          // رقم الآية للزخرفة فقط؛ نص الآية نفسه يبقى كما ورد من مصدر القرآن دون تعديل.
+          // رقم الآية يظهر مرة واحدة فقط، ويُفتح خيار الحفظ بالضغط على نص الآية نفسه.
+          // نص القرآن يُعرض كما ورد من المصدر دون أي تعديل.
           const ayahNumberLabel = Number(ayah.numberInSurah).toLocaleString("ar-EG");
-          return `${heading}<span class="ayah" id="quran-ayah-${ayah.surah?.number}-${ayah.numberInSurah}" data-i="${i}" data-surah="${ayah.surah?.number}" data-ayah="${ayah.numberInSurah}">${escapeHTML(ayahText)} <span class="ayah-number" aria-label="رقم الآية ${ayahNumberLabel}">${ayahNumberLabel}</span><button type="button" class="ayah-bookmark ${savedAyah ? "saved" : ""}" data-bookmark-ayah="${ayah.surah?.number}:${ayah.numberInSurah}" aria-label="${savedAyah ? "إزالة الآية من المحفوظات" : "حفظ الآية"}" title="${savedAyah ? "إزالة الآية من المحفوظات" : "حفظ الآية"}">${savedAyah ? "✓" : "＋"}</button></span> `;
+          return `${heading}<span class="ayah" id="quran-ayah-${ayah.surah?.number}-${ayah.numberInSurah}" data-i="${i}" data-surah="${ayah.surah?.number}" data-ayah="${ayah.numberInSurah}" tabindex="0" role="button" aria-label="خيارات الآية ${ayahNumberLabel}">${escapeHTML(ayahText)} <span class="ayah-number" aria-label="رقم الآية ${ayahNumberLabel}">${ayahNumberLabel}</span></span> `;
         }).join("");
         textEl.innerHTML = html;
         pageAyahs = ayahs; renderPlayerUI();
@@ -1676,29 +1686,106 @@
       populateQuranSearchTools();
     }
 
+    function ayahIsFavorite(surahNumber, ayahNumber) {
+      return (state.favoriteAyahs || []).some(item => item.surahNumber === Number(surahNumber) && item.ayahNumber === Number(ayahNumber));
+    }
     function toggleAyahBookmark(surahNumber, ayahNumber) {
       const ayah = pageAyahs.find(item => Number(item.surah?.number) === Number(surahNumber) && Number(item.numberInSurah) === Number(ayahNumber));
+      if (!ayah) return false;
       const existingIndex = (state.favoriteAyahs || []).findIndex(item => item.surahNumber === Number(surahNumber) && item.ayahNumber === Number(ayahNumber));
       if (existingIndex >= 0) {
-        state.favoriteAyahs.splice(existingIndex, 1); showToast("تمت إزالة الآية من المحفوظات.");
-      } else if (ayah) {
+        state.favoriteAyahs.splice(existingIndex, 1);
+        showToast("تمت إزالة الآية من المفضلة.");
+      } else {
         state.favoriteAyahs.push({ surahNumber: Number(surahNumber), ayahNumber: Number(ayahNumber), page: Number(ayah.page) || state.currentPage, surahName: ayah.surah?.name || "السورة", text: ayah.text || "" });
         showToast("تم حفظ الآية في المفضلة.");
       }
       saveState();
-      document.querySelectorAll(`.ayah[data-surah="${surahNumber}"][data-ayah="${ayahNumber}"] .ayah-bookmark`).forEach(button => {
-        const saved = (state.favoriteAyahs || []).some(item => item.surahNumber === Number(surahNumber) && item.ayahNumber === Number(ayahNumber));
-        button.classList.toggle("saved", saved); button.textContent = saved ? "✓" : "＋";
-        button.setAttribute("aria-label", saved ? "إزالة الآية من المحفوظات" : "حفظ الآية");
-      });
       renderFavorites();
+      return true;
     }
-    document.getElementById("quranText").addEventListener("click", event => {
-      const button = event.target.closest("[data-bookmark-ayah]"); if (!button) return;
+
+    function ensureAyahActionMenu() {
+      let menu = document.getElementById("ayahActionMenu");
+      if (menu) return menu;
+      menu = document.createElement("div");
+      menu.id = "ayahActionMenu";
+      menu.className = "ayah-action-menu hidden";
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "خيارات الآية");
+      menu.innerHTML = `
+        <button type="button" role="menuitem" data-ayah-action="favorite"></button>
+        <button type="button" role="menuitem" data-ayah-action="listen">استمع من هذه الآية</button>
+        <button type="button" role="menuitem" data-ayah-action="copy">نسخ الآية</button>`;
+      document.body.appendChild(menu);
+      menu.addEventListener("click", async event => {
+        const actionButton = event.target.closest("[data-ayah-action]");
+        if (!actionButton || !menu.dataset.surah || !menu.dataset.ayah) return;
+        const surahNumber = Number(menu.dataset.surah);
+        const ayahNumber = Number(menu.dataset.ayah);
+        const ayah = pageAyahs.find(item => Number(item.surah?.number) === surahNumber && Number(item.numberInSurah) === ayahNumber);
+        const action = actionButton.dataset.ayahAction;
+        hideAyahActionMenu();
+        if (action === "favorite") {
+          toggleAyahBookmark(surahNumber, ayahNumber);
+        } else if (action === "listen") {
+          const index = pageAyahs.findIndex(item => Number(item.surah?.number) === surahNumber && Number(item.numberInSurah) === ayahNumber);
+          if (index >= 0) playAt(index);
+        } else if (action === "copy" && ayah) {
+          try {
+            await navigator.clipboard.writeText(ayah.text || "");
+            showToast("تم نسخ الآية.");
+          } catch (error) {
+            const field = document.createElement("textarea");
+            field.value = ayah.text || ""; field.style.position = "fixed"; field.style.opacity = "0";
+            document.body.appendChild(field); field.select();
+            const copied = document.execCommand("copy"); field.remove();
+            showToast(copied ? "تم نسخ الآية." : "تعذر النسخ من هذا المتصفح.");
+          }
+        }
+      });
+      return menu;
+    }
+    function hideAyahActionMenu() {
+      const menu = document.getElementById("ayahActionMenu");
+      if (menu) menu.classList.add("hidden");
+    }
+    function openAyahActionMenu(ayahNode) {
+      const menu = ensureAyahActionMenu();
+      const surahNumber = Number(ayahNode.dataset.surah);
+      const ayahNumber = Number(ayahNode.dataset.ayah);
+      const isSaved = ayahIsFavorite(surahNumber, ayahNumber);
+      menu.dataset.surah = String(surahNumber);
+      menu.dataset.ayah = String(ayahNumber);
+      menu.querySelector('[data-ayah-action="favorite"]').textContent = isSaved ? "إزالة الآية من المفضلة" : "حفظ الآية في المفضلة";
+      menu.classList.remove("hidden");
+      const rect = ayahNode.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const gap = 8;
+      let top = rect.bottom + gap;
+      if (top + menuRect.height > window.innerHeight - 12) top = rect.top - menuRect.height - gap;
+      top = Math.max(12, Math.min(top, window.innerHeight - menuRect.height - 12));
+      let left = Math.max(12, Math.min(rect.left + rect.width / 2 - menuRect.width / 2, window.innerWidth - menuRect.width - 12));
+      menu.style.top = `${top}px`; menu.style.left = `${left}px`;
+    }
+    const quranTextNode = document.getElementById("quranText");
+    quranTextNode.addEventListener("click", event => {
+      const ayahNode = event.target.closest(".ayah[data-surah][data-ayah]");
+      if (!ayahNode) return;
       event.preventDefault(); event.stopPropagation();
-      const [surahNumber, ayahNumber] = button.dataset.bookmarkAyah.split(":").map(Number);
-      toggleAyahBookmark(surahNumber, ayahNumber);
+      openAyahActionMenu(ayahNode);
     });
+    quranTextNode.addEventListener("keydown", event => {
+      if ((event.key === "Enter" || event.key === " ") && event.target.matches(".ayah[data-surah][data-ayah]")) {
+        event.preventDefault(); openAyahActionMenu(event.target);
+      }
+    });
+    document.addEventListener("click", event => {
+      if (!event.target.closest("#ayahActionMenu") && !event.target.closest("#quranText .ayah")) hideAyahActionMenu();
+    });
+    document.addEventListener("keydown", event => { if (event.key === "Escape") hideAyahActionMenu(); });
+    window.addEventListener("scroll", hideAyahActionMenu, { passive: true });
+    window.addEventListener("resize", hideAyahActionMenu);
     function initJuzSelect() {
       const select = document.getElementById("juzSelect");
       select.innerHTML = Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}">الجزء ${i + 1}</option>`).join("");
@@ -1859,7 +1946,7 @@
       const pageList = document.getElementById("favoritePagesList");
       pageList.innerHTML = pages.length ? pages.slice().sort((a,b)=>a-b).map(page => `<button type="button" class="btn btn-soft btn-small" data-open-page="${page}">الصفحة ${page} ×</button>`).join("") : `<span class="muted">لم تحفظ صفحات بعد.</span>`;
       const ayahList = document.getElementById("favoriteAyahsList");
-      if (ayahList) ayahList.innerHTML = (state.favoriteAyahs || []).length ? state.favoriteAyahs.map(item => `<article class="favorite-ayah-row"><div class="arabic" lang="ar" translate="no">${escapeHTML(item.text)}</div><small class="muted">${escapeHTML(item.surahName)} · الآية ${item.ayahNumber} · الصفحة ${item.page}</small><div class="favorite-ayah-actions"><button type="button" class="btn btn-primary btn-small" data-open-saved-ayah="${item.surahNumber}:${item.ayahNumber}" data-page="${item.page}">فتح الآية</button><button type="button" class="btn btn-soft btn-small" data-remove-saved-ayah="${item.surahNumber}:${item.ayahNumber}">إزالة من المحفوظات</button></div></article>`).join("") : `<span class="muted">لم تحفظ آيات بعد. استخدم زر الحفظ بجوار رقم الآية في المصحف.</span>`;
+      if (ayahList) ayahList.innerHTML = (state.favoriteAyahs || []).length ? state.favoriteAyahs.map(item => `<article class="favorite-ayah-row"><div class="arabic" lang="ar" translate="no">${escapeHTML(item.text)}</div><small class="muted">${escapeHTML(item.surahName)} · الآية ${item.ayahNumber} · الصفحة ${item.page}</small><div class="favorite-ayah-actions"><button type="button" class="btn btn-primary btn-small" data-open-saved-ayah="${item.surahNumber}:${item.ayahNumber}" data-page="${item.page}">فتح الآية</button><button type="button" class="btn btn-soft btn-small" data-remove-saved-ayah="${item.surahNumber}:${item.ayahNumber}">إزالة من المحفوظات</button></div></article>`).join("") : `<span class="muted">لم تحفظ آيات بعد. اضغط على الآية نفسها واختر «حفظ الآية في المفضلة».</span>`;
       const ids = new Set(state.favoriteItems || []);
       const items = allFavoriteItems().filter(item => ids.has(item.id));
       document.getElementById("favoriteItemsList").innerHTML = items.length ? items.map(item => `<article class="content-card"><div class="arabic" lang="ar" translate="no">${escapeHTML(item.text)}</div>${item.note ? `<div class="explain">${escapeHTML(item.note)}</div>` : ""}<div class="source-line">${escapeHTML(item.source || "")}</div><div class="card-actions"><button type="button" class="btn btn-soft btn-small" data-favorite-id="${escapeHTML(item.id)}">إزالة من المفضلة</button></div></article>`).join("") : `<div class="empty-state">لم تضف عناصر للمفضلة بعد. استخدم زر المفضلة في بطاقات الأذكار والأدعية والأحاديث.</div>`;
